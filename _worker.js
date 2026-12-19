@@ -154,7 +154,7 @@ export default {
 				if (userAgent.includes('mozilla') && !url.search && url.pathname==='/'+mytoken) {
 					await sendMessage(`#编辑订阅 ${FileName}`, request.headers.get('CF-Connecting-IP'), `UA: ${userAgentHeader}</tg-spoiler>\n域名: ${url.hostname}\n<tg-spoiler>入口: ${url.pathname + url.search}</tg-spoiler>`);
 					if (request.method === 'POST' && request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) return new Response('Forbidden',{status:403});
-     return await KV(request, env, 'LINK.txt', 访客订阅);
+					return await KV(request, env, 'LINK.txt', 访客订阅);
 				}
 				configuredLinks = await env.KV.get('LINK.txt') ?? defaultLinks;
 			} else {
@@ -1822,7 +1822,15 @@ dialog textarea{resize:vertical}
 <div class="bar"><button type="button" id="ruleDelete">删除规则</button><button class="primary">应用到草稿</button></div>
 </form></dialog>
 </section>
-<script>${validateRoutes.toString()};(${routeEditor.toString()})();</script>
+<script>
+(() => {
+ // Pages preserves function names using an esbuild helper outside the browser scope.
+ const __name = fn => fn;
+ const validateRoutes = ${validateRoutes.toString()};
+ ${ROUTE_EDITOR}
+ routeEditor();
+})();
+</script>
 <section class="card" data-pane="subscriptions">
 <h2 class="card-title">个人订阅</h2><p>点击卡片复制并显示二维码。个人链接含管理口令，请勿分享。</p>
 ${subscriptionCards(url.origin,mytoken,false)}
@@ -3307,6 +3315,7 @@ async function routingResponse(request,env,url,owner,guest) {
   return new Response(request.method==='HEAD'?null:JSON.stringify(rules,null,2),{headers});
  }catch{return fail('规则存储暂不可用，请稍后重试',503)}
 }
+const ROUTE_EDITOR = String.raw`
 function routeEditor() {
  const $=id=>document.getElementById(id), panel=$('routePanel'), list=$('routeList'), msg=$('routeMsg');
  const link=new URL(panel.dataset.read,location.origin).href;
@@ -3383,6 +3392,8 @@ function routeEditor() {
  window.addEventListener('beforeunload',e=>{if(JSON.stringify(base)!==JSON.stringify(rules)){e.preventDefault();e.returnValue=''}});
  sync(false);
 }
+`;
+
 function subscriptionCards(origin,secret,guest) {
  const formats=[['自适应','remarks=ala-vps','按客户端选择格式'],['Base64','b64','v2rayN 普通节点'],['Clash','clash','Mihomo 配置'],['sing-box','sb','原生 JSON 配置'],['Surge','surge','外部转换'],['Loon','loon','外部转换']];
  const prefix=guest?origin+'/sub?token='+encodeURIComponent(secret)+'&':origin+'/'+secret+'?';
