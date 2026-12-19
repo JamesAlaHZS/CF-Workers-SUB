@@ -46,6 +46,7 @@ export default {
 		guestToken = env.GUESTTOKEN || env.GUEST || guestToken;
 		if (!guestToken) guestToken = await MD5MD5(mytoken);
 		const 访客订阅 = guestToken;
+		if (url.searchParams.has('routing')) return routingResponse(request,env,url,mytoken,guestToken);
 		//console.log(`${fakeUserID}\n${fakeHostName}`); // 打印fakeID
 
 		SUBUpdateTime = env.SUBUPTIME || SUBUpdateTime;
@@ -150,9 +151,10 @@ export default {
 			let configuredLinks;
 			if (env.KV) {
 				await 迁移地址列表(env, 'LINK.txt');
-				if (userAgent.includes('mozilla') && !url.search) {
+				if (userAgent.includes('mozilla') && !url.search && url.pathname==='/'+mytoken) {
 					await sendMessage(`#编辑订阅 ${FileName}`, request.headers.get('CF-Connecting-IP'), `UA: ${userAgentHeader}</tg-spoiler>\n域名: ${url.hostname}\n<tg-spoiler>入口: ${url.pathname + url.search}</tg-spoiler>`);
-					return await KV(request, env, 'LINK.txt', 访客订阅);
+					if (request.method === 'POST' && request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) return new Response('Forbidden',{status:403});
+     return await KV(request, env, 'LINK.txt', 访客订阅);
 				}
 				configuredLinks = await env.KV.get('LINK.txt') ?? defaultLinks;
 			} else {
@@ -761,7 +763,7 @@ async function KV(request, env, txt = 'ADD.txt', guest) {
 				content = await env.KV.get(txt) || '';
 			} catch (error) {
 				console.error('读取KV时发生错误:', error);
-				content = '读取数据时发生错误: ' + error.message;
+				return new Response('读取节点失败，请刷新后重试',{status:503});
 			}
 		}
 
@@ -1743,117 +1745,92 @@ async function KV(request, env, txt = 'ADD.txt', guest) {
 								padding: 14px;
 							}
 						}
-					</style>
-					<script src="https://cdn.jsdelivr.net/npm/@keeex/qrcodejs-kx@1.0.2/qrcode.min.js"></script>
-					<script src="https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/dist/js-yaml.min.js"></script>
-					<script>
-						// 全局变量
-						window.mytoken = '${mytoken}';
-					</script>
-				</head>
+					body{background:#f3f6f9;color:#162b43;font-size:15px}
+.container{max-width:1060px;padding:24px}
+[hidden]{display:none!important}
+.header,.bar,nav,.pair{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.header{background:none;padding:0;margin:0 0 20px;text-align:left;box-shadow:none;color:#436078}
+.header h1{font-size:28px;letter-spacing:0;color:#142f47;margin:0;text-shadow:none}
+.header small{color:#087967;font-weight:700;letter-spacing:2px}
+nav{justify-content:flex-start;margin-bottom:18px}
+nav button,#routePanel button,summary,.sub-item{cursor:pointer;font:inherit;font-weight:600}
+nav button,#routePanel button{background:white;border:1px solid #dce3ec;color:#294561;border-radius:9px;padding:9px 14px}
+nav button[aria-pressed=true],#routePanel .primary,.save-btn{background:#096e60;color:white;border-color:#096e60}
+button:disabled{opacity:.43;cursor:default!important}
+.card,.card:hover,.info-section{border:1px solid #dde5ed;box-shadow:0 4px 14px #223f6010;transform:none;background:#fff;border-radius:16px;padding:26px;margin-bottom:18px;overflow:visible}
+.card::before,.header::before,.sub-item::before{display:none}
+.card-title,#routePanel h2{font-size:20px;border:0;margin:0;padding:0;color:#132e47}
+.card p,#routePanel small{color:#576d81;font-size:14px;margin:6px 0 16px}
+.subscription-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
+.sub-item,.sub-item:hover{background:#f6f9fc;color:#213c55;text-align:left;border:1px solid #dce6ef;box-shadow:none;border-radius:12px;transform:none;padding:18px;min-width:0}
+.sub-item:hover,#routePanel button:enabled:hover,nav button:hover{border-color:#148575;box-shadow:0 0 0 2px #15857218}
+.sub-item small{display:block;color:#526b80;font-weight:400;margin-top:4px}
+.qr-container{display:none;background:white;padding:8px;width:fit-content;max-width:100%;margin:12px auto 0}
+.qr-container img,.qr-container canvas{max-width:100%;height:auto!important}
+details{border-top:1px solid #e1e8ee;padding-top:14px;margin-top:16px}
+summary{color:#126958}
+#routePanel .actions{justify-content:flex-start;margin:18px 0}
+#routeSave{margin-left:auto}
+.ruleRow{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto auto auto;align-items:center;gap:10px;padding:12px 0;border-top:1px solid #e5ebf1;font-size:14px;color:#526a81}
+.ruleRow div{font-size:15px;font-weight:600;min-width:0;overflow-wrap:anywhere;color:#1e364f}
+#routePanel .ruleRow small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;margin:0;font-weight:400}
+.ruleRow span{color:#11644c;background:#e3f5ef;padding:3px 10px;border-radius:20px;font-size:13px}
+[data-kind=proxy] span{background:#e8f0ff;color:#2c59a6}
+[data-kind=block] span,#ruleError,#routePanel #ruleDelete{color:#ad3743;background:#fff0ef}
+#routePanel .ruleRow button{padding:5px 10px}
+#routeMsg{font-size:14px;margin:12px 0;overflow-wrap:anywhere}
+dialog{margin:auto;border:0;border-radius:16px;padding:22px;width:min(520px,95vw);max-height:90vh;color:#1e364f}
+dialog::backdrop{background:#13283c66}
+dialog label{display:block;margin:10px 0;font-size:14px}
+.pair label{flex:1;margin:0}
+dialog input:not([type=checkbox]),dialog textarea,dialog select{display:block;width:100%;border:1px solid #ccd8e3;border-radius:7px;padding:8px;font:inherit;margin-top:4px;background:#fff;color:#18304a}
+dialog textarea{resize:vertical}
+#ruleForm .primary{margin-left:auto}
+@media(max-width:720px){.container{padding:12px}.card{padding:15px}.subscription-grid,nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sub-item,.sub-item:hover{padding:12px}.ruleRow{gap:5px;grid-template-columns:minmax(0,1fr) auto auto auto auto;font-size:0}.ruleRow div{grid-column:1}.ruleRow span{padding:2px 5px}#routePanel .ruleRow button{font-size:14px;padding:5px 7px}#routeSave{margin:0}.header span{display:none}#routePanel button{padding:8px 10px}}
+@media(max-width:720px){.ruleRow b{display:none}}
+</style>
+<script defer src="https://cdn.jsdelivr.net/npm/@keeex/qrcodejs-kx@1.0.2/qrcode.min.js"></script>
+					<script defer src="https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/dist/js-yaml.min.js"></script>
+					</head>
 				<body>
 					<div class="container">
-						<div class="header">
-							<h1>🚀 ${FileName} 订阅管理中心</h1>
-							<p>现代化的订阅管理与转换工具</p>
-						</div>
-					
-						<!-- 订阅链接卡片 -->
-						<div class="card">
-							<h2 class="card-title">📡 订阅链接</h2>
-							<p style="margin-bottom: 20px; color: #666;">点击链接自动复制订阅地址并生成二维码</p>
-							
-							<div class="subscription-grid">
-								<div class="sub-item" onclick="copyToClipboard('https://${url.hostname}/${mytoken}?remarks=ala-vps','qrcode_0')">
-									<h3>🔄 自适应订阅</h3>
-									<div class="url">https://${url.hostname}/${mytoken}?remarks=ala-vps</div>
-									<div id="qrcode_0" class="qr-container"></div>
-								</div>
-								
-								<div class="sub-item" onclick="copyToClipboard('https://${url.hostname}/${mytoken}?b64','qrcode_1')">
-									<h3>📝 Base64订阅</h3>
-									<div class="url">https://${url.hostname}/${mytoken}?b64</div>
-									<div id="qrcode_1" class="qr-container"></div>
-								</div>
-								
-								<div class="sub-item" onclick="copyToClipboard('https://${url.hostname}/${mytoken}?clash','qrcode_2')">
-									<h3>⚔️ Clash订阅</h3>
-									<div class="url">https://${url.hostname}/${mytoken}?clash</div>
-									<div id="qrcode_2" class="qr-container"></div>
-								</div>
-								
-								<div class="sub-item" onclick="copyToClipboard('https://${url.hostname}/${mytoken}?sb','qrcode_3')">
-									<h3>📦 SingBox订阅</h3>
-									<div class="url">https://${url.hostname}/${mytoken}?sb</div>
-									<div id="qrcode_3" class="qr-container"></div>
-								</div>
-								
-								<div class="sub-item" onclick="copyToClipboard('https://${url.hostname}/${mytoken}?surge','qrcode_4')">
-									<h3>🌊 Surge订阅</h3>
-									<div class="url">https://${url.hostname}/${mytoken}?surge</div>
-									<div id="qrcode_4" class="qr-container"></div>
-								</div>
-								
-								<div class="sub-item" onclick="copyToClipboard('https://${url.hostname}/${mytoken}?loon','qrcode_5')">
-									<h3>🎈 Loon订阅</h3>
-									<div class="url">https://${url.hostname}/${mytoken}?loon</div>
-									<div id="qrcode_5" class="qr-container"></div>
-								</div>
-							</div>
-						</div>
-					
-						<!-- 访客订阅卡片 -->
-						<div class="card">
-							<h2 class="card-title">👥 访客订阅</h2>
-							<button class="toggle-btn" id="noticeToggle" onclick="toggleNotice()">查看访客订阅 ∨</button>
-							
-							<div id="noticeContent" class="guest-section" style="display: none;">
-								<p style="margin-bottom: 15px; color: #e67e22; font-weight: 600;">⚠️ 访客订阅只能使用订阅功能，无法查看配置页！</p>
-								<p style="margin-bottom: 20px;"><strong>GUEST TOKEN:</strong> <span style="color: #c0392b; font-weight: 600;">${guest}</span></p>
-								
-								<div class="subscription-grid">
-									<div class="sub-item" onclick="copyToClipboard('https://${url.hostname}/sub?token=${guest}&remarks=ala-vps','guest_0')">
-										<h3>🔄 自适应订阅</h3>
-										<div class="url">https://${url.hostname}/sub?token=${guest}&remarks=ala-vps</div>
-										<div id="guest_0" class="qr-container"></div>
-									</div>
-									
-									<div class="sub-item" onclick="copyToClipboard('https://${url.hostname}/sub?token=${guest}&b64','guest_1')">
-										<h3>📝 Base64订阅</h3>
-										<div class="url">https://${url.hostname}/sub?token=${guest}&b64</div>
-										<div id="guest_1" class="qr-container"></div>
-									</div>
-									
-									<div class="sub-item" onclick="copyToClipboard('https://${url.hostname}/sub?token=${guest}&clash','guest_2')">
-										<h3>⚔️ Clash订阅</h3>
-										<div class="url">https://${url.hostname}/sub?token=${guest}&clash</div>
-										<div id="guest_2" class="qr-container"></div>
-									</div>
-									
-									<div class="sub-item" onclick="copyToClipboard('https://${url.hostname}/sub?token=${guest}&sb','guest_3')">
-										<h3>📦 SingBox订阅</h3>
-										<div class="url">https://${url.hostname}/sub?token=${guest}&sb</div>
-										<div id="guest_3" class="qr-container"></div>
-									</div>
-									
-									<div class="sub-item" onclick="copyToClipboard('https://${url.hostname}/sub?token=${guest}&surge','guest_4')">
-										<h3>🌊 Surge订阅</h3>
-										<div class="url">https://${url.hostname}/sub?token=${guest}&surge</div>
-										<div id="guest_4" class="qr-container"></div>
-									</div>
-									
-									<div class="sub-item" onclick="copyToClipboard('https://${url.hostname}/sub?token=${guest}&loon','guest_5')">
-										<h3>🎈 Loon订阅</h3>
-										<div class="url">https://${url.hostname}/sub?token=${guest}&loon</div>
-										<div id="guest_5" class="qr-container"></div>
-									</div>
-								</div>
-							</div>
-						</div>
-					
-						<!-- 订阅转换配置信息 -->
-						<div class="info-section">
-							<h3>⚙️ 订阅转换配置</h3>
+						<div class="header"><div><small>CF / SUBSCRIPTIONS</small><h1>订阅管理</h1></div><span>${escapeHtml(FileName)}</span></div>
+<nav id="tabs" aria-label="管理区域">
+<button data-tab="subscriptions">订阅链接</button><button data-tab="routing">分流规则</button><button data-tab="sources">节点来源</button><button data-tab="tools">更多工具</button>
+</nav>
+<section class="card" data-pane="routing" id="routePanel" data-read="/?routing&amp;key=${await routeKey(mytoken)}" hidden>
+<div class="bar"><h2>v2rayN 分流规则</h2><small id="routeTotal"></small></div>
+<p>按顺序匹配，靠前的规则优先。保存仅更新云端规则，现有节点订阅保持不变。</p>
+<div id="routeBody" hidden>
+<div class="bar actions"><button id="routeAdd">＋ 新增规则</button><button id="routeCopy">复制规则链接</button><button id="routeDownload">下载 JSON</button><button id="routeUndo">撤销更改</button><button id="routeSave" class="primary">保存并发布</button></div>
+<div id="routeList"></div>
+</div>
+<div class="bar"><output id="routeMsg" role="status"></output><button id="routeRetry" hidden>重新加载</button></div>
+<details><summary>如何导入到 v2rayN？</summary><p>打开「设置 → 路由设置」，新建「CF-智能分流」。选择从文件导入下载的 JSON，或填写只读链接并从 URL 导入。保存后在主界面底部选中该方案。日后更新时，请在同一方案内重新导入并选择替换，避免重复追加。请妥善保管链接。</p></details>
+<dialog id="ruleDialog" aria-labelledby="ruleTitle"><form id="ruleForm">
+<div class="bar"><h2 id="ruleTitle"></h2><button type="button" onclick="this.closest('dialog').close()" aria-label="关闭">×</button></div>
+<label>名称<input id="rRemarks" maxlength="140" placeholder="例如：国内网站直连"></label>
+<div class="pair"><label>处理方式<select id="rOutboundTag"><option value="direct">直连</option><option value="proxy">代理</option><option value="block">阻断</option></select></label>
+<label>网络<select id="rNetwork"><option value="">不限</option><option>tcp</option><option>udp</option><option>tcp,udp</option><option>udp,tcp</option></select></label></div>
+<label>端口<input id="rPort" placeholder="例如 443 或 80,8000-8080"></label>
+<label>域名 · 每行一项<textarea id="rDomain" rows="3" placeholder="domain:example.com 或 geosite:cn"></textarea></label>
+<label>IP · 每行一项<textarea id="rIp" rows="3" placeholder="geoip:cn 或 192.168.0.0/16"></textarea></label>
+<details><summary>更多匹配条件</summary>
+<label>协议 · 每行一项<textarea id="rProtocol"></textarea></label><label>进程 · 每行一项<textarea id="rProcess"></textarea></label><label>入站标签 · 每行一项<textarea id="rInboundTag"></textarea></label></details>
+<label><input type="checkbox" id="rEnabled"> 启用这条规则</label>
+<output role="alert" id="ruleError"></output>
+<div class="bar"><button type="button" id="ruleDelete">删除规则</button><button class="primary">应用到草稿</button></div>
+</form></dialog>
+</section>
+<script>${validateRoutes.toString()};(${routeEditor.toString()})();</script>
+<section class="card" data-pane="subscriptions">
+<h2 class="card-title">个人订阅</h2><p>点击卡片复制并显示二维码。个人链接含管理口令，请勿分享。</p>
+${subscriptionCards(url.origin,mytoken,false)}
+<details><summary>访客订阅</summary><p>仅限订阅和读取规则，不提供编辑权限。</p>${subscriptionCards(url.origin,guest,true)}</details>
+</section>
+<!-- 订阅转换配置信息 -->
+						<div data-pane="tools" hidden class="info-section">
+							<h3>外部转换设置 · 仅用于外部转换格式</h3>
 							<div class="info-item">
 								<strong>SUBAPI（订阅转换后端）:</strong> ${subProtocol}://${subConverter}
 							</div>
@@ -1863,8 +1840,8 @@ async function KV(request, env, txt = 'ADD.txt', guest) {
 						</div>
 					
 						<!-- 链接保存管理 -->
-						<div class="card">
-							<h2 class="card-title">🔗 链接保存管理</h2>
+						<div class="card" data-pane="tools" hidden>
+<h2 class="card-title">常用链接</h2>
 							<div class="link-manager">
 								<p style="margin-bottom: 15px; color: #2c3e50; font-weight: 500;">💡 保存常用链接，支持导出导入，数据存储在本地浏览器中</p>
 								<div class="link-input-group">
@@ -1882,10 +1859,10 @@ async function KV(request, env, txt = 'ADD.txt', guest) {
 						</div>
 					
 						<!-- SOCKS转换工具 -->
-						<div class="card">
-							<h2 class="card-title">🔧 SOCKS转换工具</h2>
+						<div class="card" data-pane="tools" hidden>
+<h2 class="card-title">SOCKS 转换工具</h2>
 							<div class="socks-converter">
-								<p style="margin-bottom: 15px; color: #8e44ad; font-weight: 600;">将机场节点和自建节点任意协议转换为本地SOCKS节点，支持从订阅链接自动生成Clash规则文件</p>
+								<p style="margin-bottom: 15px; color: #8e44ad; font-weight: 600;">从支持的订阅或节点配置生成 Clash 本地 SOCKS 端口。请检查转换结果。</p>
 								
 								<!-- 转换模式选择 -->
 								<div class="conversion-mode">
@@ -1953,79 +1930,38 @@ async function KV(request, env, txt = 'ADD.txt', guest) {
 						</div>
 					
 						<!-- 订阅编辑器 -->
-						<div class="card">
-							<h2 class="card-title">📝 ${FileName} 汇聚订阅编辑</h2>
+						<div class="card" data-pane="sources" hidden>
+<h2 class="card-title">节点来源</h2>
 							<div class="editor-container">
 								${hasKV ? `
-						<textarea class="editor" 
-							placeholder="${decodeURIComponent(atob('TElOSyVFNyVBNCVCQSVFNCVCRSU4QiVFRiVCQyU4OCVFNCVCOCU4MCVFOCVBMSU4QyVFNCVCOCU4MCVFNCVCOCVBQSVFOCU4QSU4MiVFNyU4MiVCOSVFOSU5MyVCRSVFNiU4RSVBNSVFNSU4RCVCMyVFNSU4RiVBRiVFRiVCQyU4OSVFRiVCQyU5QQp2bGVzcyUzQSUyRiUyRjI0NmFhNzk1LTA2MzctNGY0Yy04ZjY0LTJjOGZiMjRjMWJhZCU0MDEyNy4wLjAuMSUzQTEyMzQlM0ZlbmNyeXB0aW9uJTNEbm9uZSUyNnNlY3VyaXR5JTNEdGxzJTI2c25pJTNEVEcuQ01MaXVzc3NzLmxvc2V5b3VyaXAuY29tJTI2YWxsb3dJbnNlY3VyZSUzRDElMjZ0eXBlJTNEd3MlMjZob3N0JTNEVEcuQ01MaXVzc3NzLmxvc2V5b3VyaXAuY29tJTI2cGF0aCUzRCUyNTJGJTI1M0ZlZCUyNTNEMjU2MCUyM0NGbmF0CnRyb2phbiUzQSUyRiUyRmFhNmRkZDJmLWQxY2YtNGE1Mi1iYTFiLTI2NDBjNDFhNzg1NiU0MDIxOC4xOTAuMjMwLjIwNyUzQTQxMjg4JTNGc2VjdXJpdHklM0R0bHMlMjZzbmklM0RoazEyLmJpbGliaWxpLmNvbSUyNmFsbG93SW5zZWN1cmUlM0QxJTI2dHlwZSUzRHRjcCUyNmhlYWRlclR5cGUlM0Rub25lJTIzSEsKc3MlM0ElMkYlMkZZMmhoWTJoaE1qQXRhV1YwWmkxd2IyeDVNVE13TlRveVJYUlFjVzQyU0ZscVZVNWpTRzlvVEdaVmNFWlJkMjVtYWtORFVUVnRhREZ0U21SRlRVTkNkV04xVjFvNVVERjFaR3RTUzBodVZuaDFielUxYXpGTFdIb3lSbTgyYW5KbmRERTRWelkyYjNCMGVURmxOR0p0TVdwNlprTm1RbUklMjUzRCU0MDg0LjE5LjMxLjYzJTNBNTA4NDElMjNERQoKCiVFOCVBRSVBMiVFOSU5OCU4NSVFOSU5MyVCRSVFNiU4RSVBNSVFNyVBNCVCQSVFNCVCRSU4QiVFRiVCQyU4OCVFNCVCOCU4MCVFOCVBMSU4QyVFNCVCOCU4MCVFNiU5RCVBMSVFOCVBRSVBMiVFOSU5OCU4NSVFOSU5MyVCRSVFNiU4RSVBNSVFNSU4RCVCMyVFNSU4RiVBRiVFRiVCQyU4OSVFRiVCQyU5QQpodHRwcyUzQSUyRiUyRnN1Yi54Zi5mcmVlLmhyJTJGYXV0bw=='))}"
-							id="content">${content}</textarea>
-						<div class="save-container">
+						<p>每行一条节点或上游订阅链接。只有点击保存才会更新节点来源。</p>
+<textarea class="editor" id="content" placeholder="每行一条链接">${escapeHtml(content)}</textarea>
+<div class="save-container">
 							<button class="save-btn" onclick="saveContent(this)">保存</button>
 							<span class="save-status" id="saveStatus"></span>
 						</div>
 						` : '<p>请绑定 <strong>变量名称</strong> 为 <strong>KV</strong> 的KV命名空间</p>'}
 				</div>
 				
-				<!-- 页面底部信息 -->
-				<div class="footer-info" style="margin-top: 30px; padding: 20px; background: #f8f9fa; border-radius: 10px; text-align: center; color: #6c757d; font-size: 0.9rem;">
-					<p style="margin-bottom: 10px;">📱 <strong>Telegram交流群:</strong> <a href="https://t.me/CMliussss" style="color: #007bff; text-decoration: none;">https://t.me/CMliussss</a></p>
-					<p style="margin-bottom: 10px;">⭐ <strong>GitHub项目:</strong> <a href="https://github.com/cmliu/CF-Workers-SUB" style="color: #007bff; text-decoration: none;">https://github.com/cmliu/CF-Workers-SUB</a></p>
-					<p style="margin: 0; font-size: 0.8rem;">User-Agent: ${request.headers.get('User-Agent')}</p>
-				</div>
-					<script>
-// 全局函数定义 - 确保在DOM加载前就定义好所有函数
-
-// 二维码和复制功能
-function copyToClipboard(text, qrcode) {
-	navigator.clipboard.writeText(text).then(() => {
-		showToast('已复制');
-	}).catch(err => {
-		console.error(\`复制失败:\`, err);
-	});
-	
-	// 显示所有二维码
-	const allQrCodes = [
-		{ id: 'qrcode_0', url: 'https://' + window.location.hostname + '/' + window.mytoken },
-		{ id: 'qrcode_1', url: 'https://' + window.location.hostname + '/' + window.mytoken + '?b64' },
-		{ id: 'qrcode_2', url: 'https://' + window.location.hostname + '/' + window.mytoken + '?clash' },
-		{ id: 'qrcode_3', url: 'https://' + window.location.hostname + '/' + window.mytoken + '?sb' },
-		{ id: 'qrcode_4', url: 'https://' + window.location.hostname + '/' + window.mytoken + '?surge' },
-		{ id: 'qrcode_5', url: 'https://' + window.location.hostname + '/' + window.mytoken + '?loon' }
-	];
-	
-	allQrCodes.forEach(qr => {
-		const qrcodeDiv = document.getElementById(qr.id);
-		if (qrcodeDiv) {
-			qrcodeDiv.innerHTML = \`\`;
-			new QRCode(qrcodeDiv, {
-				text: qr.url,
-				width: 220,
-				height: 220,
-				colorDark: \`#000000\`,
-				colorLight: \`#ffffff\`,
-				correctLevel: QRCode.CorrectLevel.Q,
-				scale: 1
-			});
-			// 显示二维码容器
-			qrcodeDiv.style.display = \`block\`;
-		}
-	});
+				</div></div>
+<script>
+function showTab(tab){
+ if(!['subscriptions','sources','routing','tools'].includes(tab))tab='subscriptions';
+ document.querySelectorAll('[data-pane]').forEach(el=>el.hidden=el.dataset.pane!==tab);
+ document.querySelectorAll('[data-tab]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.tab===tab)));
 }
-
-// 切换通知显示
-function toggleNotice() {
-	const noticeContent = document.getElementById(\`noticeContent\`);
-	const toggleBtn = document.getElementById(\`noticeToggle\`);
-	if (noticeContent.style.display === \`none\`) {
-		noticeContent.style.display = \`block\`;
-		toggleBtn.textContent = \`隐藏访客订阅 ∧\`;
-	} else {
-		noticeContent.style.display = \`none\`;
-		toggleBtn.textContent = \`查看访客订阅 ∨\`;
-	}
+document.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>{location.hash=el.dataset.tab});
+window.addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
+showTab(location.hash.slice(1));
+async function copyToClipboard(text,id){
+ try {await navigator.clipboard.writeText(text);showToast('已复制')}catch{prompt('复制订阅链接',text)}
+ const box=document.getElementById(id);
+ document.querySelectorAll('.qr-container').forEach(el=>el.style.display='none');
+ if(typeof QRCode==='undefined')return;
+ box.replaceChildren();
+ new QRCode(box,{text,width:192,height:192,correctLevel:QRCode.CorrectLevel.M});
+ box.style.display='block';
 }
-
 // 添加链接功能
 function addLink() {
 	const nameInput = document.getElementById('linkName');
@@ -3141,146 +3077,26 @@ function setupElementDrop(element, options) {
 	element.addEventListener('drop', handleDrop, false);
 }
 
-// 编辑器相关功能 - 只在编辑器页面加载
 
-// 编辑器相关功能
-if (document.querySelector('.editor')) {
-	let timer;
-	const textarea = document.getElementById('content');
-	const originalContent = textarea.value;
-
-	function goBack() {
-		const currentUrl = window.location.href;
-		const parentUrl = currentUrl.substring(0, currentUrl.lastIndexOf('/'));
-		window.location.href = parentUrl;
-	}
-
-	function replaceFullwidthColon() {
-		const text = textarea.value;
-		textarea.value = text.replace(/：/g, ':');
-	}
-	
-	function saveContent(button) {
-		try {
-			// 验证button参数
-			if (!button) {
-				console.error('saveContent: button参数未定义');
-				return;
-			}
-			
-			const updateButtonText = (step) => {
-				if (button && button.textContent !== undefined) {
-					button.textContent = \`保存中: \${step}\`;
-				}
-			};
-			
-			const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-			
-			if (!isIOS) {
-				replaceFullwidthColon();
-			}
-			updateButtonText('开始保存');
-			if (button) {
-				button.disabled = true;
-			}
-
-			const textarea = document.getElementById('content');
-			if (!textarea) {
-				throw new Error('找不到文本编辑区域');
-			}
-
-			updateButtonText('获取内容');
-			let newContent;
-			let originalContent;
-			try {
-				newContent = textarea.value || '';
-				originalContent = textarea.defaultValue || '';
-			} catch (e) {
-				console.error('获取内容错误:', e);
-				throw new Error('无法获取编辑内容');
-			}
-
-			updateButtonText('准备状态更新函数');
-			const updateStatus = (message, isError = false) => {
-				const statusElem = document.getElementById('saveStatus');
-				if (statusElem) {
-					statusElem.textContent = message;
-					statusElem.style.color = isError ? 'red' : '#666';
-				}
-			};
-
-			updateButtonText('准备按钮重置函数');
-			const resetButton = () => {
-				if (button) {
-					button.textContent = '保存';
-					button.disabled = false;
-				}
-			};
-
-			if (newContent !== originalContent) {
-				updateButtonText('发送保存请求');
-				fetch(window.location.href, {
-					method: 'POST',
-					body: newContent,
-					headers: {
-						'Content-Type': 'text/plain;charset=UTF-8'
-					},
-					cache: 'no-cache'
-				})
-				.then(response => {
-					updateButtonText('检查响应状态');
-					if (!response.ok) {
-						throw new Error(\`HTTP error! status: \${response.status}\`);
-					}
-					updateButtonText('更新保存状态');
-					const now = new Date().toLocaleString();
-					document.title = \`编辑已保存 \${now}\`;
-				updateStatus(\`已保存 \${now}\`);
-				})
-				.catch(error => {
-					updateButtonText('处理错误');
-					console.error('Save error:', error);
-					updateStatus(\`保存失败: \${error.message}\`, true);
-				})
-				.finally(() => {
-					resetButton();
-				});
-			} else {
-				updateButtonText('检查内容变化');
-				updateStatus('内容未变化');
-				resetButton();
-			}
-		} catch (error) {
-			console.error('保存过程出错:', error);
-			if (button) {
-				button.textContent = '保存';
-				button.disabled = false;
-			}
-			const statusElem = document.getElementById('saveStatus');
-			if (statusElem) {
-				statusElem.textContent = \`错误: \${error.message}\`;
-				statusElem.style.color = 'red';
-			}
-		}
-	}
-
-	textarea.addEventListener('blur', () => saveContent());
-	textarea.addEventListener('input', () => {
-		clearTimeout(timer);
-		timer = setTimeout(() => saveContent(), 5000);
-	});
+async function saveContent(button){
+ const input=document.getElementById('content'),status=document.getElementById('saveStatus');
+ const body=input.value;
+ if(body===input.defaultValue){status.textContent='内容没有变化';return}
+ if(!body.trim()&&!confirm('确定清空全部节点来源？'))return;
+ button.disabled=true;status.textContent='正在保存…';
+ try{
+  const res=await fetch(location.pathname,{method:'POST',body,headers:{'Content-Type':'text/plain;charset=UTF-8'}});
+  if(!res.ok||await res.text()!=='保存成功')throw Error('请检查网络后重试');
+  input.defaultValue=body;status.textContent='已保存';
+ }catch(err){status.textContent='保存失败 · '+err.message}
+ finally{button.disabled=false}
 }
-
-
-// setupFileDrop函数已合并到上面的统一实现中
-
+window.addEventListener('beforeunload',event=>{
+ const input=document.getElementById('content');
+ if(input&&input.value!==input.defaultValue){event.preventDefault();event.returnValue=''}
+});
 // 初始化函数
 document.addEventListener('DOMContentLoaded', () => {
-	const noticeContent = document.getElementById('noticeContent');
-	if (noticeContent) {
-		noticeContent.style.display = 'none';
-	}
-	
 	displaySavedLinks();
 	
 	const modeRadios = document.querySelectorAll('input[name="conversionMode"]');
@@ -3307,7 +3123,7 @@ document.addEventListener('DOMContentLoaded', () => {
 		`;
 
 		return new Response(html, {
-			headers: { "Content-Type": "text/html;charset=utf-8" }
+			headers: { "Content-Type": "text/html;charset=utf-8", "Cache-Control":"private, no-store", "Referrer-Policy":"no-referrer", "X-Frame-Options":"DENY" }
 		});
 	} catch (error) {
 		console.error('处理请求时发生错误:', error);
@@ -3318,3 +3134,259 @@ document.addEventListener('DOMContentLoaded', () => {
 	}
 }
 
+
+const ROUTE_KEY = 'v2rayN-routing-v1.json';
+const INITIAL_RULES = [
+  {
+    "Port": "443",
+    "Network": "udp",
+    "OutboundTag": "block",
+    "Enabled": true,
+    "Remarks": "阻断udp443"
+  },
+  {
+    "OutboundTag": "direct",
+    "Domain": [
+      "full:persistent.oaistatic.com"
+    ],
+    "Enabled": true,
+    "Remarks": "OpenAI persistent assets direct"
+  },
+  {
+    "OutboundTag": "proxy",
+    "Domain": [
+      "geosite:google"
+    ],
+    "Enabled": true,
+    "Remarks": "代理Google"
+  },
+  {
+    "OutboundTag": "direct",
+    "Ip": [
+      "geoip:private"
+    ],
+    "Enabled": true,
+    "Remarks": "绕过局域网IP"
+  },
+  {
+    "OutboundTag": "direct",
+    "Domain": [
+      "geosite:private"
+    ],
+    "Enabled": true,
+    "Remarks": "绕过局域网域名"
+  },
+  {
+    "OutboundTag": "direct",
+    "Ip": [
+      "223.5.5.5",
+      "223.6.6.6",
+      "2400:3200::1",
+      "2400:3200:baba::1",
+      "119.29.29.29",
+      "1.12.12.12",
+      "120.53.53.53",
+      "2402:4e00::",
+      "2402:4e00:1::",
+      "180.76.76.76",
+      "2400:da00::6666",
+      "114.114.114.114",
+      "114.114.115.115",
+      "114.114.114.119",
+      "114.114.115.119",
+      "114.114.114.110",
+      "114.114.115.110",
+      "180.184.1.1",
+      "180.184.2.2",
+      "101.226.4.6",
+      "218.30.118.6",
+      "123.125.81.6",
+      "140.207.198.6",
+      "1.2.4.8",
+      "210.2.4.8",
+      "52.80.66.66",
+      "117.50.22.22",
+      "2400:7fc0:849e:200::4",
+      "2404:c2c0:85d8:901::4",
+      "117.50.10.10",
+      "52.80.52.52",
+      "2400:7fc0:849e:200::8",
+      "2404:c2c0:85d8:901::8",
+      "117.50.60.30",
+      "52.80.60.30"
+    ],
+    "Enabled": true,
+    "Remarks": "绕过中国公共DNSIP"
+  },
+  {
+    "OutboundTag": "direct",
+    "Domain": [
+      "domain:alidns.com",
+      "domain:doh.pub",
+      "domain:dot.pub",
+      "domain:360.cn",
+      "domain:onedns.net"
+    ],
+    "Enabled": true,
+    "Remarks": "绕过中国公共DNS域名"
+  },
+  {
+    "OutboundTag": "direct",
+    "Ip": [
+      "geoip:cn"
+    ],
+    "Enabled": true,
+    "Remarks": "绕过中国IP"
+  },
+  {
+    "OutboundTag": "direct",
+    "Domain": [
+      "geosite:cn"
+    ],
+    "Enabled": true,
+    "Remarks": "绕过中国域名"
+  }
+];
+const escapeHtml = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+
+async function routeKey(secret) {
+ const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('v2rayN-routing-v1\0' + secret));
+ return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2,'0')).join('');
+}
+
+function validateRoutes(items) {
+ if (!Array.isArray(items) || !items.length || items.length > 512) throw Error('请保留 1 至 512 条规则');
+ const arrays = ['Ip','Domain','Protocol','Process','InboundTag'];
+ const keys = [...arrays,'Port','Network','OutboundTag','Enabled','Remarks','Id'];
+ items.forEach((r,i) => {
+  function fail(msg){throw Error('第 '+(i+1)+' 条规则 · '+msg)}
+  if (!r || typeof r !== 'object' || Array.isArray(r)) fail('需要规则对象');
+  for (const k of Object.keys(r)) if(!keys.includes(k)) fail('不支持字段 '+k);
+  if(!['proxy','direct','block'].includes(r.OutboundTag)) fail('请选择代理、直连或阻断');
+  if(typeof r.Enabled !== 'boolean') fail('启用状态错误');
+  for(const k of ['Remarks','Id','Port','Network']) if(k in r && typeof r[k]!=='string') fail(k+' 需要文本');
+  for(const k of arrays) if(k in r && (!Array.isArray(r[k]) || !r[k].length || r[k].some(v=>typeof v!=='string'||!v.trim()))) fail(k+' 需要非空文本列表');
+  if(r.Network && !['udp','tcp','tcp,udp','udp,tcp'].includes(r.Network)) fail('网络类型无效');
+  if(r.Port && r.Port.split(',').some(v=>{
+    if(!/^\d{1,5}(-\d{1,5})?$/.test(v))return true;
+    const [a,b=a]=v.split('-').map(Number);
+    return a<1||b>65535||a>b;
+  })) fail('端口须在 1 至 65535 之间');
+  if(!r.Port && !r.Network && !arrays.some(k=>r[k])) fail('缺少匹配条件');
+ });
+ return items;
+}
+
+async function routingResponse(request,env,url,owner,guest) {
+ const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
+ const fail=(msg,status)=>new Response(msg,{status,headers});
+ const token=url.searchParams.get('token');
+ const admin=owner && (token===owner || url.pathname==='/'+owner);
+ const read=admin || (guest && token===guest) || (owner && url.searchParams.get('key')===await routeKey(owner));
+ if(!read) return fail('未授权',403);
+ const write=request.method==='POST';
+ if(write && (!admin || request.headers.get('Origin')!==url.origin || request.headers.get('X-Route-Editor')!=='1'))return fail('仅管理员可保存',403);
+ if(!write && !['GET','HEAD'].includes(request.method))return fail('不支持此操作',405);
+ if(!env.KV) return fail('未绑定 KV',503);
+ try {
+  const raw=await env.KV.get(ROUTE_KEY);
+  let rules=raw===null ? INITIAL_RULES : validateRoutes(JSON.parse(raw));
+  if(write){
+   if(Number(request.headers.get('Content-Length'))>524288)return fail('内容过大',413);
+   const body=await request.text();
+   if(body.length>524288)return fail('内容过大',413);
+   try{
+    const change=JSON.parse(body);
+    if(JSON.stringify(change.base)!==JSON.stringify(rules))return fail('规则已更新，请刷新后重试',409);
+    rules=validateRoutes(change.rules);
+   }catch(error){return fail(error.message,400)}
+   await env.KV.put(ROUTE_KEY,JSON.stringify(rules));
+  }
+  headers['Content-Type']='application/json; charset=utf-8';
+  if(!write) headers['Content-Disposition']="attachment; filename=CF-routing.json; filename*=UTF-8''"+encodeURIComponent('CF-智能分流.json');
+  return new Response(request.method==='HEAD'?null:JSON.stringify(rules,null,2),{headers});
+ }catch{return fail('规则存储暂不可用，请稍后重试',503)}
+}
+function routeEditor() {
+ const $=id=>document.getElementById(id), panel=$('routePanel'), list=$('routeList'), msg=$('routeMsg');
+ const link=new URL(panel.dataset.read,location.origin).href;
+ let base, rules, busy=false;
+ const labels={direct:'直连',proxy:'代理',block:'阻断'};
+ function report(text,error=false){msg.textContent=text;msg.style.color=error?'#b63833':'#126753'}
+ function btn(name,run,desc=name){
+  const el=document.createElement('button');el.type='button';el.textContent=name;el.title=desc;el.setAttribute('aria-label',desc);el.onclick=run;return el;
+ }
+ function render(){
+  list.replaceChildren();
+  rules.forEach((r,i)=>{
+   const row=document.createElement('div');row.className='ruleRow';row.dataset.kind=r.OutboundTag;
+   const name=document.createElement('div'), small=document.createElement('small'), tag=document.createElement('span');
+   name.textContent=r.Remarks||'未命名规则';
+   const matches=[r.Network,r.Port,...(r.Domain||[]),...(r.Ip||[]),...(r.Protocol||[]),...(r.Process||[]),...(r.InboundTag||[])].filter(Boolean);
+   small.textContent=matches.slice(0,2).join(' · ')+(matches.length>2?' 等 '+matches.length+' 项':'');
+   name.append(small);tag.textContent=r.Enabled?labels[r.OutboundTag]:'停用';
+   const move=offset=>{rules.splice(i+offset,0,...rules.splice(i,1));render()};
+   const up=btn('↑',()=>move(-1),'上移第 '+(i+1)+' 条'),down=btn('↓',()=>move(1),'下移第 '+(i+1)+' 条');
+   up.disabled=i===0;down.disabled=i===rules.length-1;
+   const seq=document.createElement('b');seq.textContent=String(i+1).padStart(2,'0');row.append(seq,name,tag,up,down,btn('编辑',()=>edit(i)));
+   list.append(row);
+  });
+  const dirty=JSON.stringify(base)!==JSON.stringify(rules);
+  $('routeTotal').textContent=rules.length+' 条规则';
+  $('routeSave').disabled=$('routeUndo').disabled=!dirty;
+  $('routeCopy').disabled=$('routeDownload').disabled=dirty;
+  report(dirty?'尚未发布，保存后可下载或复制链接。':'已加载当前版本');
+ }
+ let index;
+ function edit(i){
+  index=i;
+  const r=rules[i]||{Enabled:true,OutboundTag:'direct'};
+  $('ruleTitle').textContent=rules[i]?'编辑第 '+(i+1)+' 条规则':'新增规则';
+  for(const k of ['Remarks','OutboundTag','Network','Port','Domain','Ip','Protocol','Process','InboundTag']){
+   $('r'+k).value=Array.isArray(r[k])?r[k].join('\n'):r[k]||'';
+  }
+  $('rEnabled').checked=r.Enabled;$('ruleDelete').hidden=!rules[i];$('ruleError').textContent='';$('ruleDialog').showModal();
+ }
+ $('ruleForm').onsubmit=e=>{
+  e.preventDefault();
+  const r={Enabled:$('rEnabled').checked};
+  for(const k of ['Remarks','OutboundTag','Network','Port','Domain','Ip','Protocol','Process','InboundTag']){
+   const val=$('r'+k).value.trim();
+   if(val)r[k]=['Remarks','OutboundTag','Network','Port'].includes(k)?val:val.split('\n').map(x=>x.trim()).filter(Boolean);
+  }
+  try{validateRoutes([r])}catch(err){$('ruleError').textContent=err.message;return}
+  rules[index]=r;$('ruleDialog').close();render();
+ };
+ $('ruleDelete').onclick=()=>{
+  if(rules.length===1){$('ruleError').textContent='至少保留一条规则';return}
+  if(confirm('从草稿中删除此规则？')){rules.splice(index,1);$('ruleDialog').close();render()}
+ };
+ $('routeAdd').onclick=()=>edit(rules.length);
+ $('routeUndo').onclick=()=>{if(confirm('撤销全部未保存的修改？')){rules=structuredClone(base);render()}};
+ $('routeCopy').onclick=async()=>{try{await navigator.clipboard.writeText(link);report('已复制只读链接，可在 v2rayN 中从 URL 导入')}catch{prompt('复制只读链接',link)}};
+ $('routeDownload').onclick=()=>{
+  const a=document.createElement('a');a.download='CF-智能分流.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(base,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+ };
+ async function sync(save){
+  if(busy)return;
+  busy=true;$('routeBody').inert=true;report(save?'正在发布…':'正在读取…');
+  try{
+   const res=await fetch(save?location.pathname+'?routing':link,save?{method:'POST',headers:{'X-Route-Editor':'1','Content-Type':'application/json'},body:JSON.stringify({base,rules})}:{cache:'no-store'});
+   if(!res.ok)throw Error((await res.text()).slice(0,140));
+   base=validateRoutes(await res.json());rules=structuredClone(base);render();
+   $('routeBody').hidden=false;$('routeRetry').hidden=true;
+   if(save)report('已保存。各地缓存同步可能有延迟，请稍后在 v2rayN 重新导入。');
+  }catch(e){report('操作失败 · '+e.message,true);$('routeRetry').hidden=!!base}
+  finally{busy=false;$('routeBody').inert=false}
+ }
+ $('routeSave').onclick=()=>sync(true);$('routeRetry').onclick=()=>sync(false);
+ window.addEventListener('beforeunload',e=>{if(JSON.stringify(base)!==JSON.stringify(rules)){e.preventDefault();e.returnValue=''}});
+ sync(false);
+}
+function subscriptionCards(origin,secret,guest) {
+ const formats=[['自适应','remarks=ala-vps','按客户端选择格式'],['Base64','b64','v2rayN 普通节点'],['Clash','clash','Mihomo 配置'],['sing-box','sb','原生 JSON 配置'],['Surge','surge','外部转换'],['Loon','loon','外部转换']];
+ const prefix=guest?origin+'/sub?token='+encodeURIComponent(secret)+'&':origin+'/'+secret+'?';
+ return '<div class="subscription-grid">'+formats.map(([title,q,note],i)=>
+  '<button class="sub-item" data-url="'+escapeHtml(prefix+q)+'" onclick="copyToClipboard(this.dataset.url,this.lastElementChild.id)">'+title+'<small>'+note+'</small><span class="qr-container" id="'+(guest?'guest_':'qrcode_')+i+'"></span></button>'
+ ).join('')+'</div>';
+}

@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+
+const source = readFileSync(new URL('../_worker.js',import.meta.url),'utf8');
+function instance(){
+ const ctx=vm.createContext({console,URL,Request,Response,Headers,TextEncoder,TextDecoder,URLSearchParams,atob,btoa,
+  crypto:{subtle:{digest:async(alg,v)=>Uint8Array.from(createHash(alg).update(v).digest()).buffer}}});
+ vm.runInContext(source.replace('export default {','globalThis.worker={'),ctx);
+ const store=new Map([['LINK.txt','anytls://dummy@test.example:443#one']]);
+ const origin='https://test.example';
+ const call=(path,data,from=origin)=>ctx.worker.fetch(new Request(origin+path,{
+  method:data?'POST':'GET',body:JSON.stringify(data),
+  headers:{Origin:from,'User-Agent':'Mozilla/5.0','X-Route-Editor':'1'}
+ }),{TOKEN:'owner',GUEST:'reader',KV:{get:async k=>store.get(k)??null,put:async(k,v)=>store.set(k,v)}},{waitUntil(){}});
+ return {store,call};
+}
+test('read-only URL is scoped to rules and preserves local order',async()=>{
+ const {call}=instance();
+ const page=await(await call('/owner')).text();
+ const url=page.match(/data-read="([^"]+)"/)[1].replace('&amp;','&');
+ assert.ok(!url.includes('owner'));
+ assert.equal((await call(url,{})).status,403);
+ assert.equal((await call('/?routing&key=bad')).status,403);
+ assert.equal((await call('/?routing&token=reader',{})).status,403);
+ assert.equal((await call('/owner?routing',{},'https://other.example')).status,403);
+ const res=await call(url);
+ assert.match(res.headers.get('Content-Disposition'),/attachment/);
+ const list=await res.json();
+ assert.equal(list.length,9);
+ assert.doesNotMatch(JSON.stringify(list),/gate\.com|HiNet/i);
+ assert.equal(list[0].OutboundTag,'block');
+ assert.equal(list[1].Domain[0],'full:persistent.oaistatic.com');
+ assert.equal(list[8].Domain[0],'geosite:cn');
+});
+test('rule writes validate drafts, reject stale versions and preserve node data',async()=>{
+ const {call,store}=instance();
+ const path='/owner?routing';
+ const base=await(await call(path)).json();
+ const links=store.get('LINK.txt');
+ for(const rules of [[],[{}],[{...base[0],Port:'65536'}],[{...base[1],OutboundTag:'bad'}]]){
+  assert.equal((await call(path,{base,rules})).status,400);
+ }
+ assert.equal(store.size,1);
+ const rules=base.slice(1);
+ assert.equal((await call(path,{base,rules})).status,200);
+ assert.equal((await call(path,{base,rules})).status,409);
+ assert.deepEqual(await(await call('/sub?token=reader&routing')).json(),rules);
+ assert.equal(store.get('LINK.txt'),links);
+});
