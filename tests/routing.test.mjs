@@ -68,3 +68,29 @@ test('source checks are admin only and report counts without URLs or nodes',asyn
   {line:2,count:1,status:200},{line:3,count:0,status:400}
  ]);
 });
+
+test('guest selection is closed by default and tied to source content for all clients',async()=>{
+ const {call,store}=instance();
+ const links='https://one.example/sub\nanytls://pass@private.example:443#private\nanytls://pass@public.example:443#public';
+ store.set('LINK.txt',links);
+ const read=async path=>Buffer.from(await (await call(path)).text(),'base64').toString();
+ assert.equal(await read('/sub?token=reader&b64'),'');
+ assert.equal((await call('/sub?token=reader&fetchSubscription=https://one.example/sub')).status,403);
+ assert.equal((await call('/sub?token=reader&guestSources',{base:links,selected:[2]})).status,403);
+ assert.equal((await call('/owner?guestSources',{base:links,selected:[2]},'https://other.example')).status,403);
+ assert.equal((await call('/owner?guestSources',{base:'old',selected:[2]})).status,409);
+ assert.equal((await call('/owner?guestSources',{base:links,selected:[2]})).status,200);
+ assert.match(await read('/owner?b64'),/private/);
+ assert.match(await read('/sub?token=owner&b64'),/private/);
+ assert.equal(await read('/sub?token=reader&b64'),links.split('\n')[2]);
+ for(const q of ['clash','sb']){
+  const res=await call('/sub?token=reader&'+q);
+  const text=await res.text();
+  assert.match(text,/public.example/);
+  assert.doesNotMatch(text,/private.example/);
+ }
+ store.set('LINK.txt',links.split('\n').reverse().join('\n'));
+ assert.equal(await read('/sub?token=reader'),links.split('\n')[2]);
+ store.set('LINK.txt',links.replace('public.example','replacement.example'));
+ assert.equal(await read('/sub?token=reader'),'');
+});

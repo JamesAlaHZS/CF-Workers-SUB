@@ -46,13 +46,22 @@ export default {
 		const fakeToken = await MD5MD5(`${mytoken}${timeTemp}`);
 		guestToken = env.GUESTTOKEN || env.GUEST || guestToken;
 		if (!guestToken) guestToken = await MD5MD5(mytoken);
+		if (guestToken === mytoken) guestToken = await MD5MD5(mytoken);
 		const 访客订阅 = guestToken;
+		const guestConversion = await MD5MD5('guest-conversion:' + fakeToken);
+		const guestRequest = token === 访客订阅 || token === guestConversion;
+		const admin = !guestRequest && (token === mytoken || url.pathname === '/' + mytoken);
+		if (url.searchParams.has('guestSources')) {
+			if (!admin || url.pathname !== '/' + mytoken || request.headers.get('Origin') !== url.origin)
+				return new Response('Forbidden',{status:403});
+			return saveGuestSources(request,env);
+		}
 		if (url.searchParams.has('routing')) return routingResponse(request,env,url,mytoken,guestToken);
 		//console.log(`${fakeUserID}\n${fakeHostName}`); // 打印fakeID
 
 		SUBUpdateTime = env.SUBUPTIME || SUBUpdateTime;
 
-		if (!([mytoken, fakeToken, 访客订阅].includes(token) || url.pathname == ("/" + mytoken) || url.pathname.includes("/" + mytoken + "?"))) {
+		if (!([mytoken, fakeToken, guestConversion, 访客订阅].includes(token) || url.pathname == ("/" + mytoken) || url.pathname.includes("/" + mytoken + "?"))) {
 			if (TG == 1 && url.pathname !== "/" && url.pathname !== "/favicon.ico") await sendMessage(`#异常访问 ${FileName}`, request.headers.get('CF-Connecting-IP'), `UA: ${userAgent}</tg-spoiler>\n域名: ${url.hostname}\n<tg-spoiler>入口: ${url.pathname + url.search}</tg-spoiler>`);
 			if (env.URL302) return Response.redirect(env.URL302, 302);
 			else if (env.URL) return await proxyURL(env.URL, url);
@@ -65,6 +74,7 @@ export default {
 		} else {
 			// 订阅获取接口由 Worker 代为请求，避免前端跨域 fetch 失败。
 			if (url.searchParams.has('fetchSubscription')) {
+				if (!admin) return new Response('Forbidden',{status:403});
 				const requestedUrl = url.searchParams.get('fetchSubscription') || '';
 				let targetUrl;
 				try {
@@ -152,7 +162,7 @@ export default {
 			let configuredLinks;
 			if (env.KV) {
 				await 迁移地址列表(env, 'LINK.txt');
-				if (userAgent.includes('mozilla') && !url.search && url.pathname==='/'+mytoken) {
+				if (admin && userAgent.includes('mozilla') && !url.search && url.pathname==='/'+mytoken) {
 					await sendMessage(`#编辑订阅 ${FileName}`, request.headers.get('CF-Connecting-IP'), `UA: ${userAgentHeader}</tg-spoiler>\n域名: ${url.hostname}\n<tg-spoiler>入口: ${url.pathname + url.search}</tg-spoiler>`);
 					if (request.method === 'POST' && request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) return new Response('Forbidden',{status:403});
 					return await KV(request, env, 'LINK.txt', 访客订阅);
@@ -162,7 +172,7 @@ export default {
 				configuredLinks = `${env.LINK ?? defaultLinks}\n${env.LINKSUB ?? ''}`;
 			}
 			if (url.searchParams.has('sourceStatus')) {
-				if (url.pathname !== '/' + mytoken || request.method !== 'GET') return new Response('Forbidden', {status:403});
+				if (!admin || url.pathname !== '/' + mytoken || request.method !== 'GET') return new Response('Forbidden', {status:403});
 				const checks = configuredLinks.split(/\r?\n/).map((text,i) => ({line:i+1,link:text.trim()}))
 					.filter(row => /^https?:\/\//i.test(row.link));
 				const results = await Promise.all(checks.map(async ({line,link}) => {
@@ -171,7 +181,9 @@ export default {
 				}));
 				return Response.json(results,{headers:{'Cache-Control':'no-store'}});
 			}
-			const 重新汇总所有链接 = await ADD(configuredLinks);
+			const 重新汇总所有链接 = guestRequest
+				? (await guestRows(env,configuredLinks)).filter(row=>row.enabled).map(row=>row.link)
+				: await ADD(configuredLinks);
 			let 自建节点 = "";
 			let 订阅链接 = "";
 			for (let x of 重新汇总所有链接) {
@@ -184,11 +196,11 @@ export default {
 			ctx.waitUntil(sendMessage(`#获取订阅 ${FileName}`, request.headers.get('CF-Connecting-IP'), `UA: ${userAgentHeader}</tg-spoiler>\n域名: ${url.hostname}\n<tg-spoiler>入口: ${url.pathname + url.search}</tg-spoiler>`)
 				.catch(() => console.warn('subscription notification failed')));
 
-			const format = token === fakeToken ? 'base64' : subscriptionFormat(url.searchParams, userAgent);
+			const format = (token === fakeToken || token === guestConversion) ? 'base64' : subscriptionFormat(url.searchParams, userAgent);
 			const native = format === 'clash' || format === 'singbox';
 			const sources = (await ADD(订阅链接)).filter(Boolean);
 			const localNodes = 自建节点.split('\n');
-			const warp = env.WARP ? (await ADD(env.WARP)).filter(Boolean) : [];
+			const warp = !guestRequest && env.WARP ? (await ADD(env.WARP)).filter(Boolean) : [];
 			if (native) {
 				for (const entry of warp) {
 					if (/^https?:\/\//i.test(entry)) sources.push(entry);
@@ -209,7 +221,8 @@ export default {
 				return nativeSubscription(nodes, format, url.searchParams.get('sb-version'), userAgent,
 					{formatted: formattedSources.length, failed: failedSources}, headers);
 			}
-			const source = `${url.origin}/${await MD5MD5(fakeToken)}?token=${fakeToken}`;
+			const conversionToken = guestRequest ? guestConversion : fakeToken;
+			const source = `${url.origin}/${await MD5MD5(conversionToken)}?token=${conversionToken}`;
 			const upstreamUrls = [source, ...formattedSources, ...warp];
 			return externalSubscription(format, upstreamUrls, headers);
 		}
@@ -843,6 +856,40 @@ function ipSourceWarning(content) {
 		: '';
 }
 
+const GUEST_SOURCES = 'guest-sources-v1.json';
+
+async function guestRows(env, content) {
+	const allowed = new Set(JSON.parse(await env.KV?.get(GUEST_SOURCES) || '[]'));
+	const links = [...new Set((await ADD(content)).filter(link=>link.trim()))];
+	return Promise.all(links.map(async link=>{
+		const bytes = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(link));
+		const id = btoa(String.fromCharCode(...new Uint8Array(bytes)));
+		return {link,id,enabled:allowed.has(id)};
+	}));
+}
+
+async function saveGuestSources(request,env) {
+	if (!env.KV) return new Response('未绑定 KV',{status:503});
+	if (request.method !== 'POST') return new Response('Method not allowed',{status:405});
+	const body = await request.json().catch(()=>null);
+	const content = await env.KV.get('LINK.txt') || '';
+	if (!Array.isArray(body?.selected)) return new Response('选择无效',{status:400});
+	if (body.base !== content) return new Response('来源已变化，请刷新页面',{status:409});
+	const rows = await guestRows(env,content);
+	if (body.selected.some(i=>!Number.isInteger(i) || !rows[i])) return new Response('选择无效',{status:400});
+	await env.KV.put(GUEST_SOURCES, JSON.stringify([...new Set(body.selected)].map(i=>rows[i].id)));
+	return new Response('已保存',{headers:{'Cache-Control':'no-store'}});
+}
+
+function guestOption(row,i) {
+	let label = '本地节点 ' + (i+1);
+	try {
+		const url = new URL(row.link);
+		label = /^https?:$/.test(url.protocol) ? url.host : url.protocol.slice(0,-1).toUpperCase() + ' · ' + (decodeURIComponent(url.hash.slice(1)) || '节点 ' + (i+1));
+	} catch {}
+	return '<label><input type="checkbox" value="'+i+'" '+(row.enabled?'checked':'')+'><span>'+(i+1)+' · '+escapeHtml(label)+'</span></label>';
+}
+
 async function KV(request, env, txt = 'ADD.txt', guest) {
 	const url = new URL(request.url);
 	try {
@@ -851,6 +898,11 @@ async function KV(request, env, txt = 'ADD.txt', guest) {
 			if (!env.KV) return new Response("未绑定KV空间", { status: 400 });
 			try {
 				const content = await request.text();
+				const previous = await env.KV.get(GUEST_SOURCES);
+				if (previous) {
+					const retained = (await guestRows(env,content)).filter(row=>row.enabled).map(row=>row.id);
+					if (retained.length !== JSON.parse(previous).length) await env.KV.put(GUEST_SOURCES,JSON.stringify(retained));
+				}
 				await env.KV.put(txt, content);
 				return new Response("保存成功");
 			} catch (error) {
@@ -872,6 +924,8 @@ async function KV(request, env, txt = 'ADD.txt', guest) {
 			}
 		}
 
+		const choices = await guestRows(env,content);
+		const guestCount = choices.filter(row=>row.enabled).length;
 		const html = `
 				<!DOCTYPE html>
 			<html>
@@ -1866,6 +1920,12 @@ button:disabled{opacity:.43;cursor:default!important}
 .card::before,.header::before,.sub-item::before{display:none}
 .card-title,#routePanel h2{font-size:20px;border:0;margin:0;padding:0;color:#132e47}
 .card p,#routePanel small{color:#576d81;font-size:14px;margin:6px 0 16px}
+#guestList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px;margin:16px 0}
+#guestList label{display:flex;align-items:center;gap:12px;border:1px solid #d7e4eb;padding:14px;border-radius:12px;cursor:pointer;overflow-wrap:anywhere}
+#guestList label:has(:checked){background:#edf9f4;border-color:#0f766e;color:#085e57}
+#guestList input{width:19px;height:19px;flex-shrink:0;accent-color:#0f766e}
+#guestAccess{margin:22px 0;border-top:1px solid #d7e4eb;padding-top:20px}
+#guestAccess a,.guestLink{color:#0f766e;text-decoration:underline}
 .subscription-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
 .sub-item,.sub-item:hover{background:#f6f9fc;color:#213c55;text-align:left;border:1px solid #dce6ef;box-shadow:none;border-radius:12px;transform:none;padding:18px;min-width:0}
 .sub-item:hover,#routePanel button:enabled:hover,nav button:hover{border-color:#148575;box-shadow:0 0 0 2px #15857218}
@@ -1937,9 +1997,12 @@ dialog textarea{resize:vertical}
 })();
 </script>
 <section class="card" data-pane="subscriptions">
-<h2 class="card-title">个人订阅</h2><p>点击卡片复制并显示二维码。个人链接含管理口令，请勿分享。</p>
+<h2 class="card-title">个人订阅</h2><p>包含全部来源。点击卡片复制链接并显示二维码。个人链接含管理口令，请勿分享。</p>
 ${subscriptionCards(url.origin,mytoken,false)}
-<details><summary>访客订阅</summary><p>仅限订阅和读取规则，不提供编辑权限。</p>${subscriptionCards(url.origin,guest,true)}</details>
+</section>
+<section class="card" data-pane="subscriptions">
+<h2 class="card-title">访客订阅</h2><p>仅包含已授权来源（<span id="guestCount">${guestCount}</span> / ${choices.length}），可读取分流规则。<a class="guestLink" href="#sources" onclick="setTimeout(()=>document.getElementById('guestAccess').scrollIntoView(),50)">设置访客来源</a></p>
+${subscriptionCards(url.origin,guest,true)}
 </section>
 <!-- 订阅转换配置信息 -->
 						<div data-pane="tools" hidden class="info-section">
@@ -2055,6 +2118,13 @@ ${ipSourceWarning(content)}
 <div class="save-container">
 							<button class="save-btn" onclick="saveContent(this)">保存</button>
 							<span class="save-status" id="saveStatus"></span>
+						</div>
+<div id="guestAccess">
+<h3>访客可用来源</h3>
+<p>勾选允许分享的来源。新增或更换链接后默认关闭。全部取消将停止提供访客节点，不影响个人订阅。</p>
+<div id="guestList">${choices.map(guestOption).join('') || '请先保存节点来源'}</div>
+<button class="save-btn" onclick="saveGuest(this)">保存访客权限</button>
+<span id="guestStatus" role="status"></span>
 						</div>
 						` : '<p>请绑定 <strong>变量名称</strong> 为 <strong>KV</strong> 的KV命名空间</p>'}
 				</div>
@@ -3208,22 +3278,39 @@ async function checkSources(button){
  finally{button.disabled=false}
 }
 
+function guestInputs(){return Array.from(document.querySelectorAll('#guestList input'))}
+function guestDirty(){return guestInputs().some(el=>el.checked!==el.defaultChecked)}
+async function saveGuest(button){
+ const input=document.getElementById('content'),status=document.getElementById('guestStatus');
+ if(input.value!==input.defaultValue){status.textContent='请先保存节点来源';return}
+ const selected=guestInputs().filter(el=>el.checked).map(el=>Number(el.value));
+ button.disabled=true;
+ try{
+  const res=await fetch(location.pathname+'?guestSources',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base:input.defaultValue,selected})});
+  if(!res.ok||await res.text()!=='已保存')throw Error(res.status===409?'来源已变化，请刷新页面':'保存失败，请重试');
+  guestInputs().forEach(el=>el.defaultChecked=selected.includes(Number(el.value)));
+  document.getElementById('guestCount').textContent=selected.length;
+  status.textContent='已保存 · 访客可用 '+selected.length+' 个来源';
+ }catch(err){status.textContent=err.message}
+ finally{button.disabled=false}
+}
 async function saveContent(button){
  const input=document.getElementById('content'),status=document.getElementById('saveStatus');
  const body=input.value;
  if(body===input.defaultValue){status.textContent='内容没有变化';return}
+ if(guestDirty()&&!confirm('保存节点来源将重载列表，未保存的访客勾选会丢失。继续吗？'))return;
  if(!body.trim()&&!confirm('确定清空全部节点来源？'))return;
  button.disabled=true;status.textContent='正在保存…';
  try{
   const res=await fetch(location.pathname,{method:'POST',body,headers:{'Content-Type':'text/plain;charset=UTF-8'}});
   if(!res.ok||await res.text()!=='保存成功')throw Error('请检查网络后重试');
-  input.defaultValue=body;status.textContent='已保存';
+  input.defaultValue=body;status.textContent='已保存';guestInputs().forEach(el=>el.defaultChecked=el.checked);location.reload();
  }catch(err){status.textContent='保存失败 · '+err.message}
  finally{button.disabled=false}
 }
 window.addEventListener('beforeunload',event=>{
  const input=document.getElementById('content');
- if(input&&input.value!==input.defaultValue){event.preventDefault();event.returnValue=''}
+ if(guestDirty()||(input&&input.value!==input.defaultValue)){event.preventDefault();event.returnValue=''}
 });
 // 初始化函数
 document.addEventListener('DOMContentLoaded', () => {
