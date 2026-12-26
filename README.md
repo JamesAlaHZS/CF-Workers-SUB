@@ -132,6 +132,14 @@
 
 [Cloudflare Workers 出站限制](https://developers.cloudflare.com/workers/runtime-apis/fetch/#outbound-fetch-ip-protections)会让直接请求 IP 的订阅返回 HTTP 403（1003）。其他来源仍会合并，Base64 响应头 X-Subscription-Failed-Sources 表示失败数。保存后重新打开管理页可查看 IP 来源行号。优先使用服务商提供的有效 HTTPS 域名链接。
 
+#### v2rayN 同一分组自动更新（推荐）
+
+在「订阅分组设置」编辑现有分组，保留聚合订阅作为主地址，将服务商的 IP 订阅原链接填入「更多地址」，多个地址用英文逗号分隔。保持「订阅转换」为空，确保两路都返回节点链接或其 Base64 编码。保存后更新该分组。手动更新与定时更新都会由客户端分别下载并合并两路内容。[v2rayN 官方说明](https://github.com/2dust/v2rayN/wiki/Description-of-some-ui)
+
+仅在确认客户端可直接下载后，移除管理页内之前手动同步的同一批节点，避免重复或保留旧节点。该配置仅对本机分组生效，其他设备也需要单独配置「更多地址」。上游令牌更换后同步修改该字段。
+
+#### 需要聚合链接包含快照时手动同步
+
 如果服务商只提供 IP，可用本机 Python 3 和 requests 同步单个 Base64 VMess 来源。以下 PowerShell 示例中的地址均需替换。管理地址包含密钥，请只在本机配置。前缀应唯一匹配已保存的一行，不需要填写令牌值。
 
 ~~~powershell
