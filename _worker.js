@@ -161,6 +161,16 @@ export default {
 			} else {
 				configuredLinks = `${env.LINK ?? defaultLinks}\n${env.LINKSUB ?? ''}`;
 			}
+			if (url.searchParams.has('sourceStatus')) {
+				if (url.pathname !== '/' + mytoken || request.method !== 'GET') return new Response('Forbidden', {status:403});
+				const checks = configuredLinks.split(/\r?\n/).map((text,i) => ({line:i+1,link:text.trim()}))
+					.filter(row => /^https?:\/\//i.test(row.link));
+				const results = await Promise.all(checks.map(async ({line,link}) => {
+					const [nodes,,,statuses] = await getSUB([link], new Request(url.origin), 'v2rayn', 'v2rayN/7.25.6', true);
+					return {line,count:nodes.length,status:statuses[0] || 0};
+				}));
+				return Response.json(results,{headers:{'Cache-Control':'no-store'}});
+			}
 			const 重新汇总所有链接 = await ADD(configuredLinks);
 			let 自建节点 = "";
 			let 订阅链接 = "";
@@ -718,13 +728,14 @@ function parseIPSubscription(data) {
 async function getSUB(api, request, 追加UA, userAgentHeader, uriOnly = false) {
 	let nodes = [];
 	const formattedSources = [];
+	const statuses = [];
 	let failures = 0;
 	const controller = new AbortController();
 	const timeout = setTimeout(() => controller.abort(), upstreamTimeoutMs);
 
 	try {
 		// 使用Promise.allSettled等待所有API请求完成，无论成功或失败
-		const responses = await Promise.allSettled(api.map(async apiUrl => {
+		const responses = await Promise.allSettled(api.map(async (apiUrl,index) => {
 			const host = new URL(apiUrl).hostname;
 			const started = Date.now();
 			let status;
@@ -734,7 +745,7 @@ async function getSUB(api, request, 追加UA, userAgentHeader, uriOnly = false) 
 				const response = isPublicSubscriptionIP(target)
 					? await readIPSubscription(target, controller.signal)
 					: await getUrl(request, apiUrl, 追加UA, userAgentHeader, controller.signal, uriOnly);
-				status = response.status;
+				status = statuses[index] = response.status;
 				if (!response.ok) throw response;
 				const content = await response.text();
 				outcome = 'ok';
@@ -766,7 +777,7 @@ async function getSUB(api, request, 追加UA, userAgentHeader, uriOnly = false) 
 	} finally {
 		clearTimeout(timeout);
 	}
-	return [nodes, formattedSources, failures];
+	return [nodes, formattedSources, failures, statuses];
 }
 
 async function getUrl(request, targetUrl, 追加UA, userAgentHeader, signal, uriOnly) {
@@ -823,6 +834,7 @@ function ipSourceWarning(content) {
 		if (!/^https?:\/\//i.test(line.trim())) return;
 		try {
 			const {hostname} = new URL(line.trim());
+			if (isPublicSubscriptionIP(new URL(line.trim()))) return;
 			if (hostname.startsWith('[') || /^\d+\.\d+\.\d+\.\d+$/.test(hostname)) lines.push(index + 1);
 		} catch { /* Invalid URLs are counted during refresh. */ }
 	});
@@ -2037,6 +2049,8 @@ ${subscriptionCards(url.origin,mytoken,false)}
 								${hasKV ? `
 						<p>每行一条节点或上游订阅链接。只有点击保存才会更新节点来源。</p>
 ${ipSourceWarning(content)}
+<button type="button" class="save-btn" onclick="checkSources(this)">检测已保存来源</button>
+<pre id="sourceReport" aria-live="polite" style="white-space:pre-wrap"></pre>
 <textarea class="editor" id="content" placeholder="每行一条链接">${escapeHtml(content)}</textarea>
 <div class="save-container">
 							<button class="save-btn" onclick="saveContent(this)">保存</button>
@@ -3179,6 +3193,20 @@ function setupElementDrop(element, options) {
 	element.addEventListener('drop', handleDrop, false);
 }
 
+
+async function checkSources(button){
+ const report=document.getElementById('sourceReport');
+ button.disabled=true;
+ report.textContent='正在检测已保存的上游订阅…';
+ try{
+  const res=await fetch(location.pathname+'?sourceStatus',{cache:'no-store'});
+  if(!res.ok)throw Error();
+  const rows=await res.json();
+  report.textContent=rows.map(row=>'第 '+row.line+' 行 · '+(row.count?row.count+' 个节点':
+   row.status===200?'未识别到节点链接':row.status?'HTTP '+row.status:'连接失败或超时')).join('\\n')||'没有上游订阅链接';
+ }catch{report.textContent='检测失败，请稍后重试'}
+ finally{button.disabled=false}
+}
 
 async function saveContent(button){
  const input=document.getElementById('content'),status=document.getElementById('saveStatus');

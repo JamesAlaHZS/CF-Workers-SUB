@@ -128,11 +128,15 @@
 # 🙏 致谢
 [Alice Networks LTD](https://alicenetworks.net/)，[mianayang](https://github.com/mianayang/myself/blob/main/cf-workers/sub/sub.js)、[ACL4SSR](https://github.com/ACL4SSR/ACL4SSR/tree/master/Clash/config)、[肥羊](https://sub.v1.mk/)
 
-### IP 地址订阅与 v2rayN 缺少节点
+### 通过一个订阅地址同步域名和 IP 来源
 
-[Cloudflare Workers 出站限制](https://developers.cloudflare.com/workers/runtime-apis/fetch/#outbound-fetch-ip-protections)会让直接请求 IP 的订阅返回 HTTP 403（1003）。其他来源仍会合并，Base64 响应头 X-Subscription-Failed-Sources 表示失败数。保存后重新打开管理页可查看 IP 来源行号。优先使用服务商提供的有效 HTTPS 域名链接。
+在「节点来源」保存上游地址后，所有设备继续使用同一条聚合链接。点击「检测已保存来源」可按行查看节点数量和 HTTP 错误。每次更新都会重新读取上游，失败来源不影响其余结果，Base64 响应头 X-Subscription-Failed-Sources 表示失败数。
 
-#### v2rayN 同一分组自动更新（推荐）
+[Cloudflare 全局 fetch](https://developers.cloudflare.com/workers/runtime-apis/fetch/#outbound-fetch-ip-protections)直接请求 IP 会返回 403 / 1003。对已配置的公网 IPv4 HTTPS 地址，路径为 /api/v1/client/subscribe 且端口为 443 或 5000 时，Worker 使用 [TLS 套接字](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/)请求订阅。证书需对该 IP 有效。仅接受未压缩、长度明确或使用分块编码的 HTTP 200 响应，含响应头最多 2 MiB，不跟随重定向。
+
+如以前使用本机「更多地址」或手动快照，确认聚合成功后请移除相应重复项。下面两种方法仅供其他不兼容来源备用。
+
+#### 可选的 v2rayN 本机合并
 
 在「订阅分组设置」编辑现有分组，保留聚合订阅作为主地址，将服务商的 IP 订阅原链接填入「更多地址」，多个地址用英文逗号分隔。保持「订阅转换」为空，确保两路都返回节点链接或其 Base64 编码。保存后更新该分组。手动更新与定时更新都会由客户端分别下载并合并两路内容。[v2rayN 官方说明](https://github.com/2dust/v2rayN/wiki/Description-of-some-ui)
 

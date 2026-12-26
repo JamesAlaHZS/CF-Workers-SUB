@@ -6,7 +6,8 @@ import {readFileSync} from 'node:fs';
 
 const source = readFileSync(new URL('../_worker.js',import.meta.url),'utf8');
 function instance(){
- const ctx=vm.createContext({console,URL,Request,Response,Headers,TextEncoder,TextDecoder,URLSearchParams,atob,btoa,
+ const ctx=vm.createContext({console,AbortSignal,AbortController,setTimeout,clearTimeout,
+  fetch:async req=>req.url.includes('one.example')?new Response('vmess://dummy'):new Response('error',{status:400}),URL,Request,Response,Headers,TextEncoder,TextDecoder,URLSearchParams,atob,btoa,
   crypto:{subtle:{digest:async(alg,v)=>Uint8Array.from(createHash(alg).update(v).digest()).buffer}}});
  vm.runInContext(source.replace("import { connect } from 'cloudflare:sockets';", '').replace('export default {','globalThis.worker={'),ctx);
  const store=new Map([['LINK.txt','anytls://dummy@test.example:443#one']]);
@@ -57,4 +58,13 @@ test('dashboard identifies the IP subscription by line without echoing its token
  const page=await(await call('/owner')).text();
  assert.match(page,/第 3 行[^<]*1003/);
  assert.equal(page.split('token=private').length,2);
+});
+
+test('source checks are admin only and report counts without URLs or nodes',async()=>{
+ const {store,call}=instance();
+ store.set('LINK.txt','vmess://dummy\nhttps://one.example/sub\nhttps://two.example/sub');
+ assert.equal((await call('/sub?token=reader&sourceStatus')).status,403);
+ assert.deepEqual(await (await call('/owner?sourceStatus')).json(),[
+  {line:2,count:1,status:200},{line:3,count:0,status:400}
+ ]);
 });

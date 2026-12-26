@@ -135,3 +135,15 @@ test('TLS IP subscription is merged with the normal domain and sends no client s
   assert.ok(sent.startsWith('GET /api/v1/client/subscribe?token=demo HTTP/1.1\r\nHost: 93.184.216.34:5000\r\n'));
   assert.doesNotMatch(sent, /aggregation.example|token=test|Cookie:|Authorization:/i);
 });
+
+test('TLS subscriptions fail closed for redirects, truncation and nonpublic destinations', async () => {
+  const scope = vm.createContext({URL,TextDecoder,Response});
+  vm.runInContext(source.replace("import { connect } from 'cloudflare:sockets';", '').replace('export default {','globalThis.worker={'),scope);
+  for(const host of ['127.0.0.1','10.0.0.1','169.254.169.254','192.168.1.1','[::1]','example.com']) {
+    assert.equal(scope.isPublicSubscriptionIP(new URL('https://'+host+':5000/api/v1/client/subscribe')),false);
+  }
+  const parse = s => scope.parseIPSubscription(new TextEncoder().encode(s));
+  assert.throws(()=>parse('HTTP/1.1 302 Found\r\nContent-Length: 0\r\n\r\n'));
+  assert.throws(()=>parse('HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nx'));
+  assert.equal(await parse('HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\ntest').text(),'test');
+});
