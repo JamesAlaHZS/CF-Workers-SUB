@@ -8,7 +8,7 @@ const source = readFileSync(new URL('../_worker.js',import.meta.url),'utf8');
 function instance(){
  const ctx=vm.createContext({console,URL,Request,Response,Headers,TextEncoder,TextDecoder,URLSearchParams,atob,btoa,
   crypto:{subtle:{digest:async(alg,v)=>Uint8Array.from(createHash(alg).update(v).digest()).buffer}}});
- vm.runInContext(source.replace('export default {','globalThis.worker={'),ctx);
+ vm.runInContext(source.replace("import { connect } from 'cloudflare:sockets';", '').replace('export default {','globalThis.worker={'),ctx);
  const store=new Map([['LINK.txt','anytls://dummy@test.example:443#one']]);
  const origin='https://test.example';
  const call=(path,data,from=origin)=>ctx.worker.fetch(new Request(origin+path,{

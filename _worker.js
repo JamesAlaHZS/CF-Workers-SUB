@@ -1,3 +1,4 @@
+import { connect } from 'cloudflare:sockets';
 
 // 部署完成后在网址后面加上这个，获取自建节点和机场聚合节点，/?token=auto或/auto或
 
@@ -640,6 +641,80 @@ async function proxyURL(proxyURL, url) {
 	return newResponse;
 }
 
+function isPublicSubscriptionIP(url) {
+	if (url.protocol !== 'https:' || url.username || url.password ||
+		!/^\d+\.\d+\.\d+\.\d+$/.test(url.hostname) || !['', '5000'].includes(url.port) ||
+		url.pathname !== '/api/v1/client/subscribe') return false;
+	const [a,b,c] = url.hostname.split('.').map(Number);
+	return !(a === 0 || a === 10 || a === 127 || a >= 224 ||
+		(a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
+		(a === 172 && b >= 16 && b <= 31) || (a === 192 && [0,168].includes(b)) ||
+		(a === 198 && [18,19].includes(b)) || (a === 198 && b === 51 && c === 100) ||
+		(a === 203 && b === 0 && c === 113));
+}
+
+// Only for configured HTTPS subscriptions. Never forward incoming headers or follow redirects.
+async function readIPSubscription(url, signal) {
+	const socket = connect({hostname:url.hostname, port:Number(url.port || 443)}, {secureTransport:'on'});
+	const close = () => socket.close().catch(() => {});
+	signal.addEventListener('abort', close, {once:true});
+	try {
+		signal.throwIfAborted();
+		const writer = socket.writable.getWriter();
+		const request = [
+			'GET ' + url.pathname + url.search + ' HTTP/1.1', 'Host: ' + url.host,
+			'User-Agent: v2rayN/7.25.6', 'Accept: */*', 'Accept-Encoding: identity', 'Connection: close', '', ''
+		].join('\r\n');
+		await writer.write(new TextEncoder().encode(request));
+		writer.releaseLock();
+		const reader = socket.readable.getReader();
+		let size = 0;
+		const chunks = [];
+		while (true) {
+			const {value, done} = await reader.read();
+			if (done) break;
+			if ((size += value.length) > 2097152) throw Error('Subscription too large');
+			chunks.push(value);
+		}
+		signal.throwIfAborted();
+		const data = new Uint8Array(size);
+		let offset = 0;
+		for (const chunk of chunks) { data.set(chunk,offset); offset += chunk.length; }
+		return parseIPSubscription(data);
+	} finally {
+		signal.removeEventListener('abort',close);
+		close();
+	}
+}
+
+function parseIPSubscription(data) {
+	const decoder = new TextDecoder();
+	const head = decoder.decode(data.subarray(0,16384));
+	const end = head.indexOf('\r\n\r\n');
+	if (end < 0 || !/^HTTP\/1\.[01] 200\b/.test(head) || /[^\x00-\x7f]/.test(head.slice(0,end))) throw Error('Invalid upstream response');
+	const headers = head.slice(0,end);
+	if (/^content-encoding:/im.test(headers)) throw Error('Unsupported encoding');
+	let pos = end + 4;
+	if (/^transfer-encoding:\s*chunked\s*$/im.test(headers)) {
+		let used = 0;
+		while (pos < data.length) {
+			const line = decoder.decode(data.subarray(pos,pos+128)).match(/^([a-f\d]{1,8})(?:;[^\r\n]*)?\r\n/i);
+			if (!line) throw Error('Invalid chunk');
+			const length = parseInt(line[1],16);
+			pos += line[0].length;
+			if (!length) return new Response(data.slice(0,used));
+			if (data[pos+length] !== 13 || data[pos+length+1] !== 10) throw Error('Truncated chunk');
+			data.copyWithin(used,pos,pos+length);
+			pos += length + 2;
+			used += length;
+		}
+		throw Error('Incomplete subscription');
+	}
+	const length = headers.match(/^content-length:\s*(\d+)\s*$/im);
+	if (!length || Number(length[1]) !== data.length-pos) throw Error('Invalid body length');
+	return new Response(data.slice(pos));
+}
+
 async function getSUB(api, request, 追加UA, userAgentHeader, uriOnly = false) {
 	let nodes = [];
 	const formattedSources = [];
@@ -655,7 +730,10 @@ async function getSUB(api, request, 追加UA, userAgentHeader, uriOnly = false) 
 			let status;
 			let outcome = 'error';
 			try {
-				const response = await getUrl(request, apiUrl, 追加UA, userAgentHeader, controller.signal, uriOnly);
+				const target = new URL(apiUrl);
+				const response = isPublicSubscriptionIP(target)
+					? await readIPSubscription(target, controller.signal)
+					: await getUrl(request, apiUrl, 追加UA, userAgentHeader, controller.signal, uriOnly);
 				status = response.status;
 				if (!response.ok) throw response;
 				const content = await response.text();

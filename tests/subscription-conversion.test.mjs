@@ -16,10 +16,10 @@ const fixtures = [
   'anytls://pass@any.example:443?security=tls#any',
   'ss://' + Buffer.from('aes-128-gcm:pass').toString('base64url') + '@ss.example:8388#ss',
 ];
-function request(query, { ua = 'v2rayN/7.25.6', upstream = fixtures.join('\n'), links = 'https://source.example/sub', remote } = {}) {
+function request(query, { ua = 'v2rayN/7.25.6', upstream = fixtures.join('\n'), links = 'https://source.example/sub', remote, connect } = {}) {
   const context = vm.createContext({
     console: {log(){}, warn(){}, error(){}}, Headers, Request, Response, URL, URLSearchParams,
-    AbortController, AbortSignal, TextEncoder, TextDecoder, atob, btoa, clearTimeout, setTimeout,
+    connect, AbortController, AbortSignal, TextEncoder, TextDecoder, atob, btoa, clearTimeout, setTimeout,
     crypto: {subtle:{digest:async (algorithm,data)=>Uint8Array.from(createHash(algorithm).update(data).digest()).buffer}},
     fetch: async input => {
       const uri = new URL(typeof input === 'string' ? input : input.url);
@@ -33,7 +33,7 @@ function request(query, { ua = 'v2rayN/7.25.6', upstream = fixtures.join('\n'), 
       return new Response('upstream error', {status:502});
     },
   });
-  vm.runInContext(source.replace('export default {', 'globalThis.worker = {'), context);
+  vm.runInContext(source.replace("import { connect } from 'cloudflare:sockets';", '').replace('export default {', 'globalThis.worker = {'), context);
   return context.worker.fetch(new Request('https://aggregation.example/sub?token=test&'+query,{headers:{'User-Agent':ua}}),
     {TOKEN:'test',LINK:links}, {waitUntil(){}});
 }
@@ -115,4 +115,23 @@ test('v2rayN retains healthy nodes and reports a blocked IP upstream', async () 
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('X-Subscription-Failed-Sources'), '1');
   assert.deepEqual(Buffer.from(await response.text(),'base64').toString().split('\n'), fixtures);
+});
+
+test('TLS IP subscription is merged with the normal domain and sends no client secrets', async () => {
+  const body = Buffer.from('vmess://mock').toString('base64');
+  let sent = '';
+  const connect = (address, options) => {
+    assert.equal(address.hostname, '93.184.216.34');
+    assert.equal(address.port, 5000);
+    assert.equal(options.secureTransport, 'on');
+    return {
+      writable: new WritableStream({write(bytes) { sent += new TextDecoder().decode(bytes); }}),
+      readable: new Response('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10\r\n'+body+'\r\n0\r\n\r\n').body,
+      close: async () => {},
+    };
+  };
+  const response = await request('b64', {connect, links: 'https://source.example/sub\nhttps://93.184.216.34:5000/api/v1/client/subscribe?token=demo'});
+  assert.deepEqual(Buffer.from(await response.text(),'base64').toString().split('\n'), [...fixtures,'vmess://mock']);
+  assert.ok(sent.startsWith('GET /api/v1/client/subscribe?token=demo HTTP/1.1\r\nHost: 93.184.216.34:5000\r\n'));
+  assert.doesNotMatch(sent, /aggregation.example|token=test|Cookie:|Authorization:/i);
 });
