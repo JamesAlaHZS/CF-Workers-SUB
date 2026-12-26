@@ -28,6 +28,7 @@ function request(query, { ua = 'v2rayN/7.25.6', upstream = fixtures.join('\n'), 
             input.headers.get('User-Agent').toLowerCase().includes('sing-box')) return new Response('# incompatible upstream format');
         return new Response(upstream);
       }
+      if (remote instanceof Response) return remote;
       if (remote !== undefined) return new Response(remote);
       return new Response('upstream error', {status:502});
     },
@@ -104,4 +105,14 @@ test('v2rayN raw subscription retains original node links', async () => {
   const response=await request('base64');
   assert.equal(response.status,200);
   assert.deepEqual(Buffer.from(await response.text(),'base64').toString().split('\n'),fixtures);
+});
+
+test('v2rayN retains healthy nodes and reports a blocked IP upstream', async () => {
+  const response = await request('b64', {
+    links: 'https://source.example/sub\nhttps://192.0.2.1:5000/sub',
+    remote: new Response('error code: 1003', {status:403}),
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('X-Subscription-Failed-Sources'), '1');
+  assert.deepEqual(Buffer.from(await response.text(),'base64').toString().split('\n'), fixtures);
 });

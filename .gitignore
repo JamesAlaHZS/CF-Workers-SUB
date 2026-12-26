@@ -1,0 +1,3 @@
+scripts/*.hashes.json
+scripts/*.hashes.tmp
+__pycache__/

@@ -50,3 +50,11 @@ test('rule writes validate drafts, reject stale versions and preserve node data'
  assert.deepEqual(await(await call('/sub?token=reader&routing')).json(),rules);
  assert.equal(store.get('LINK.txt'),links);
 });
+
+test('dashboard identifies the IP subscription by line without echoing its token in the warning',async()=>{
+ const {store,call}=instance();
+ store.set('LINK.txt','https://one.example/sub\nvmess://dummy\nhttps://192.0.2.1:5000/sub?token=private');
+ const page=await(await call('/owner')).text();
+ assert.match(page,/第 3 行[^<]*1003/);
+ assert.equal(page.split('token=private').length,2);
+});

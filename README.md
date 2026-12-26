@@ -127,3 +127,21 @@
 
 # 🙏 致谢
 [Alice Networks LTD](https://alicenetworks.net/)，[mianayang](https://github.com/mianayang/myself/blob/main/cf-workers/sub/sub.js)、[ACL4SSR](https://github.com/ACL4SSR/ACL4SSR/tree/master/Clash/config)、[肥羊](https://sub.v1.mk/)
+
+### IP 地址订阅与 v2rayN 缺少节点
+
+[Cloudflare Workers 出站限制](https://developers.cloudflare.com/workers/runtime-apis/fetch/#outbound-fetch-ip-protections)会让直接请求 IP 的订阅返回 HTTP 403（1003）。其他来源仍会合并，Base64 响应头 X-Subscription-Failed-Sources 表示失败数。保存后重新打开管理页可查看 IP 来源行号。优先使用服务商提供的有效 HTTPS 域名链接。
+
+如果服务商只提供 IP，可用本机 Python 3 和 requests 同步单个 Base64 VMess 来源。以下 PowerShell 示例中的地址均需替换。管理地址包含密钥，请只在本机配置。前缀应唯一匹配已保存的一行，不需要填写令牌值。
+
+~~~powershell
+python -m pip install requests
+$env:SUB_ADMIN_URL = 'https://sub.example.com/your-admin-path'
+$env:SUB_SOURCE_PREFIX = 'https://192.0.2.1:5000/api/v1/client/subscribe?token='
+python scripts/sync_vmess.py
+python scripts/sync_vmess.py --apply
+~~~
+
+第一条脚本命令只核对数量，第二条将节点写入管理页并验证。同步期间请避免同时编辑。保留原始来源，因此该 IP 的请求仍会计入失败数。每次上游变化后需要重新执行同步，推送代码不会启动定时任务。
+
+请保留本机 scripts/sync_vmess.hashes.json。脚本只替换该文件记录的节点，丢失文件后旧节点需手动清理。迁移已有工具时，把 SUB_SYNC_STATE 环境变量设为原 hashes.json 文件的绝对路径。每个来源使用独立状态文件，请勿提交私人配置。

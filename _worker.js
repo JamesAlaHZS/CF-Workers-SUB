@@ -190,6 +190,7 @@ export default {
 			const nodes = [...new Set([...localNodes, ...upstreamNodes].map(node => node.trim()).filter(Boolean))];
 			const headers = new Headers({ 'Profile-Update-Interval': String(SUBUpdateTime), 'Cache-Control': 'no-store' });
 			if (format === 'base64') {
+				if (failedSources) headers.set('X-Subscription-Failed-Sources', String(failedSources));
 				headers.set('Content-Type', 'text/plain; charset=utf-8');
 				return new Response(encodeSubscriptionBase64(nodes.join('\n')), {headers});
 			}
@@ -736,6 +737,20 @@ async function 迁移地址列表(env, txt = 'ADD.txt') {
 		return true;
 	}
 	return false;
+}
+
+function ipSourceWarning(content) {
+	const lines = [];
+	content.split(/\r?\n/).forEach((line, index) => {
+		if (!/^https?:\/\//i.test(line.trim())) return;
+		try {
+			const {hostname} = new URL(line.trim());
+			if (hostname.startsWith('[') || /^\d+\.\d+\.\d+\.\d+$/.test(hostname)) lines.push(index + 1);
+		} catch { /* Invalid URLs are counted during refresh. */ }
+	});
+	return lines.length
+		? `<p role="alert">已保存来源第 ${lines.join('、')} 行使用 IP 地址，Cloudflare Workers 会拒绝直接访问（403 / 1003）。请使用服务商提供的域名订阅，或在本机同步节点。</p>`
+		: '';
 }
 
 async function KV(request, env, txt = 'ADD.txt', guest) {
@@ -1943,6 +1958,7 @@ ${subscriptionCards(url.origin,mytoken,false)}
 							<div class="editor-container">
 								${hasKV ? `
 						<p>每行一条节点或上游订阅链接。只有点击保存才会更新节点来源。</p>
+${ipSourceWarning(content)}
 <textarea class="editor" id="content" placeholder="每行一条链接">${escapeHtml(content)}</textarea>
 <div class="save-container">
 							<button class="save-btn" onclick="saveContent(this)">保存</button>
